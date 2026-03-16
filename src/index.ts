@@ -38,7 +38,9 @@ async function main() {
     } else if (thisCommand.opts().debug) {
       log.settings.minLevel = 2;
       log.debug('debug enabled');
-      log.debug(`cli global options:\n${JSON.stringify(program.optsWithGlobals(), null, 4)}`);
+      const opts = {...program.optsWithGlobals()};
+      if (opts.apiKey) opts.apiKey = '[REDACTED]';
+      log.debug(`cli global options:\n${JSON.stringify(opts, null, 4)}`);
     }
   });
 
