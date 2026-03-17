@@ -4,7 +4,7 @@ import {Workbook} from 'exceljs';
 import {log} from './index';
 
 const TREE_NODE = '│  ';
-export const TREE_END_NODE = '└─ ';
+const TREE_END_NODE = '└─ ';
 const TREE_LEAF_NODE = '├─ ';
 const TREE_EMPTY_SPACE = '   ';
 
@@ -98,8 +98,6 @@ export type CategoryExportRow = {
 
 export interface SummaryExport {
   categories: CategoryExportRow[];
-  /** When set, used for Excel export to show tree hierarchy (children under parents) */
-  categoriesTree?: CategoryExportRow[];
   totalNetAmount: number;
   totalExpenseAmount: number;
   totalIncomeAmount: number;
@@ -133,7 +131,7 @@ export function formatSummaryOutput(data: SummaryExport, format: string, print =
         'Income Amount': data.totalIncomeAmount,
         'Transaction Count': data.totalTransactionCount,
       };
-      const categoryRows = data.categoriesTree ?? data.categories;
+      const categoryRows = data.categories;
       const categoryDataRows = categoryRows.map(rowMapper);
 
       sheet.columns = [
@@ -492,22 +490,22 @@ export function collectTreeAmounts(nodes: Node[], categoryStats: Record<string, 
   return results;
 }
 
-// Flattens tree to export rows with indentation (children under parents), using rolled amounts
-export function flattenTreeToExportRows(nodes: Node[], categoryStats: Record<string, CategoryStats>, indent = ''): CategoryExportRow[] {
+// Flattens tree to export rows (children under parents), using rolled amounts. When includeIndent is true, child categories are indented.
+export function flattenTreeToExportRows(nodes: Node[], categoryStats: Record<string, CategoryStats>, indent = '', includeIndent = true): CategoryExportRow[] {
   const rows: CategoryExportRow[] = [];
   const amounts = collectTreeAmounts(nodes, categoryStats);
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i];
     const stats = amounts[i];
     rows.push({
-      category: indent + node.title,
+      category: includeIndent ? indent + node.title : node.title,
       netAmount: stats.amount,
       expenseAmount: stats.expenseAmount,
       incomeAmount: stats.incomeAmount,
       transactionCount: stats.transactionCount,
     });
     if (node.children?.length) {
-      rows.push(...flattenTreeToExportRows(node.children, categoryStats, indent + '  '));
+      rows.push(...flattenTreeToExportRows(node.children, categoryStats, includeIndent ? indent + '  ' : '', includeIndent));
     }
   }
   return rows;
@@ -555,21 +553,6 @@ export function buildCategoryTreeFromParentId(categories: unknown[]): Node[] {
   return roots;
 }
 
-// Returns category titles to exclude (excluded categories + their descendants)
-export function getCategoriesToExclude(nodes: Node[], excludeTitles: string[]): string[] {
-  const result: string[] = [];
-  const excludeLower = new Set(excludeTitles.map(t => t.toLowerCase()));
-  const collectExcluded = (nodeList: Node[], parentExcluded: boolean): void => {
-    for (const node of nodeList) {
-      const isExcluded = parentExcluded || excludeLower.has(node.title.toLowerCase());
-      if (isExcluded) result.push(node.title.toLowerCase());
-      if (node.children?.length) collectExcluded(node.children, isExcluded);
-    }
-  };
-  collectExcluded(nodes, false);
-  return result;
-}
-
 // Returns category ids to exclude (excluded categories + their descendants)
 export function getCategoryIdsToExclude(nodes: Node[], excludeTitles: string[]): Set<string> {
   const result = new Set<string>();
@@ -595,19 +578,6 @@ export function filterTree(nodes: Node[], excludeTitles: string[]): Node[] {
       ...node,
       children: node.children?.length ? filterTree(node.children, excludeTitles) : [],
     }));
-}
-
-// Get list of categories
-export function getCategoryList(nodes: Node[]): string[] {
-  const categories = [];
-  for (let i = 0; i < nodes.length; i++) {
-    categories.push(nodes[i].title);
-
-    if (nodes[i].children && nodes[i].children.length > 0) {
-      categories.push(getCategoryList(nodes[i].children));
-    }
-  }
-  return categories.flat();
 }
 
 export function getCategoryInfo(nodes: Node[]): {[key: string]: string} {

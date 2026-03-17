@@ -271,31 +271,10 @@ export function commands(getPsapi: () => PocketsmithAPI) {
       const outputFormat = this.optsWithGlobals().output ?? 'table';
 
       if (['json', 'yaml', 'excel'].includes(outputFormat)) {
-        const idToTitle = (id: string, transactions: {category?: {title: string}}[]) =>
-          id === 'uncategorised-income' ? 'Uncategorised Income' : id === 'uncategorised-expenses' ? 'Uncategorised Expenses' : (transactions[0]?.category?.title ?? id);
-        const categoriesList = filteredEntries
-          .map(([categoryId, transactions]) => {
-            const amounts = transactions as {amount: number}[];
-            const expenseAmount = _.round(
-              _.sumBy(amounts, t => (t.amount < 0 ? t.amount : 0)),
-              2
-            );
-            const incomeAmount = _.round(
-              _.sumBy(amounts, t => (t.amount > 0 ? t.amount : 0)),
-              2
-            );
-            return {
-              category: idToTitle(categoryId, transactions),
-              netAmount: _.round(_.sumBy(transactions, 'amount'), 2),
-              expenseAmount,
-              incomeAmount,
-              transactionCount: transactions.length,
-            };
-          })
-          .sort((a, b) => a.netAmount - b.netAmount);
-
+        const includeIndent = outputFormat === 'excel';
+        const categoriesTree = helper.flattenTreeToExportRows(filteredTree, categoryStats, '', includeIndent);
         const exportData: helper.SummaryExport = {
-          categories: categoriesList,
+          categories: categoriesTree,
           totalNetAmount: netAmount,
           totalExpenseAmount,
           totalIncomeAmount,
@@ -303,9 +282,6 @@ export function commands(getPsapi: () => PocketsmithAPI) {
           firstTransactionDate,
           lastTransactionDate,
         };
-        if (outputFormat === 'excel') {
-          exportData.categoriesTree = helper.flattenTreeToExportRows(filteredTree, categoryStats);
-        }
 
         helper.formatSummaryOutput(exportData, outputFormat);
       } else {
