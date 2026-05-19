@@ -307,5 +307,60 @@ export function commands(getPsapi: () => PocketsmithAPI) {
       }
     });
 
+  cmd
+    .command('set-category <transactionId>')
+    .alias('sc')
+    .description('assign an existing category to a transaction (PUT /transactions/:id)')
+    .option('--name <title>', 'category title (exact match, case-insensitive)')
+    .option('--id <categoryId>', 'category id')
+    .action(async function (transactionId: string) {
+      log.debug(`cli command options:\n${JSON.stringify(this.opts(), null, 4)}`);
+
+      const nameOpt = this.opts().name as string | undefined;
+      const idOpt = this.opts().id as string | undefined;
+
+      if (nameOpt && idOpt) {
+        throw new Error('use only one of --name or --id');
+      }
+      if (!nameOpt && !idOpt) {
+        throw new Error('specify --name <title> or --id <categoryId>');
+      }
+
+      const tid = Number.parseInt(String(transactionId), 10);
+      if (!Number.isFinite(tid)) {
+        throw new Error(`invalid transaction id: ${transactionId}`);
+      }
+
+      const psapi = getPsapi();
+      const categoriesResponse = await psapi.getCategories();
+      const flat = helper.flattenCategoryRecords(categoriesResponse.data);
+
+      let categoryId: number;
+      if (idOpt !== undefined) {
+        const idStr = String(idOpt).trim();
+        const found = flat.find(c => c.id === idStr);
+        if (!found) {
+          throw new Error(`no category with id ${idStr}; category must already exist`);
+        }
+        categoryId = Number.parseInt(found.id, 10);
+      } else {
+        const needle = nameOpt!.trim().toLowerCase();
+        const matches = flat.filter(c => c.title.toLowerCase() === needle);
+        if (matches.length === 0) {
+          throw new Error(`no category titled "${nameOpt}"; category must already exist`);
+        }
+        if (matches.length > 1) {
+          const ids = matches.map(m => m.id).join(', ');
+          throw new Error(`ambiguous category title "${nameOpt}" (${matches.length} matches, ids: ${ids}); use --id`);
+        }
+        categoryId = Number.parseInt(matches[0].id, 10);
+      }
+
+      const response = await psapi.updateTransaction(tid, {category_id: categoryId});
+      const columns = ['id', 'status', 'date', 'original_payee', 'amount', 'category.title', 'category.id', 'labels', 'transaction_account.name'];
+      const opts = this.optsWithGlobals();
+      helper.formatOutput([response.data], opts.output, true, columns, opts.truncateLength);
+    });
+
   return cmd;
 }

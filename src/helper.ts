@@ -511,6 +511,20 @@ export function flattenTreeToExportRows(nodes: Node[], categoryStats: Record<str
   return rows;
 }
 
+/** Flatten category tree from the API into id + title rows (for lookups). */
+export function flattenCategoryRecords(categories: unknown[]): Array<{id: string; title: string}> {
+  const result: Array<{id: string; title: string}> = [];
+  const walk = (cats: unknown[]) => {
+    for (const c of cats) {
+      const cat = c as {id: number | string; title: string; children?: unknown[]};
+      result.push({id: String(cat.id), title: cat.title});
+      if (cat.children?.length) walk(cat.children);
+    }
+  };
+  walk(categories);
+  return result;
+}
+
 // Flattens categories to array preserving parent_id from API (ignores nested children structure)
 function flattenCategoriesByParentId(cats: unknown[], result: Array<{id: string; title: string; parent_id: number | string | null}> = []): Array<{id: string; title: string; parent_id: number | string | null}> {
   for (const c of cats) {

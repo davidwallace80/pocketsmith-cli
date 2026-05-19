@@ -169,4 +169,17 @@ export class PocketsmithAPI {
       metadata: null,
     };
   }
+
+  async updateTransaction(transactionId: string | number, body: Record<string, unknown>) {
+    const response = await this.api.put(`/transactions/${transactionId}`, body).catch(err => {
+      const errBody = err.response?.data?.error;
+      const msg = typeof errBody === 'string' ? errBody : errBody != null ? JSON.stringify(errBody) : err.message;
+      throw new Error(msg);
+    });
+
+    return {
+      data: response.data,
+      metadata: null,
+    };
+  }
 }
