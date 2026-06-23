@@ -1,7 +1,66 @@
 import * as _ from 'lodash';
+import * as commander from 'commander';
 import YAML from 'yaml';
 import {Workbook} from 'exceljs';
 import {log} from './index';
+
+export const helpConfig: commander.HelpConfiguration = {
+  subcommandTerm: (cmd: commander.Command): string => {
+    const args = cmd.registeredArguments
+      .map(a => {
+        const n = a.name() + (a.variadic ? '...' : '');
+        return a.required ? `<${n}>` : `[${n}]`;
+      })
+      .join(' ');
+    const name = cmd.name() + (cmd.alias() ? `|${cmd.alias()}` : '');
+    return name + (args ? ` ${args}` : '') + (cmd.options.length ? ' [options]' : '');
+  },
+
+  commandUsage: (cmd: commander.Command): string => {
+    let parentCmdNames = '';
+    for (let parentCmd = cmd.parent; parentCmd; parentCmd = parentCmd.parent) {
+      parentCmdNames = `${parentCmd.name()} ${parentCmdNames}`;
+    }
+    const alias = cmd.alias();
+    const cmdName = alias ? `${cmd.name()}|${alias}` : cmd.name();
+    let usage = cmd.usage();
+    const hasOptions = /\[options\]/.test(usage);
+    usage = usage.replace(/\[options\]\s*/g, '').trim();
+    if (hasOptions) usage = usage ? `${usage} [options]` : '[options]';
+    return `${parentCmdNames}${cmdName}${usage ? ` ${usage}` : ''}`;
+  },
+
+  formatHelp: (cmd: commander.Command, helper: commander.Help): string => {
+    const termWidth = helper.padWidth(cmd, helper);
+
+    function section(title: string, items: string[]): string[] {
+      if (!items.length) return [];
+      return ['', helper.styleTitle(title), items.map(i => `  ${i}`).join('\n')];
+    }
+
+    const out: string[] = [`${helper.styleTitle('Usage:')} ${helper.commandUsage(cmd)}`];
+
+    const desc = helper.commandDescription(cmd);
+    if (desc) out.push('', helper.styleCommandDescription(desc));
+
+    out.push(
+      ...section(
+        'Arguments:',
+        helper.visibleArguments(cmd).map(a => helper.formatItem(helper.argumentTerm(a), termWidth, helper.argumentDescription(a), helper))
+      ),
+      ...section(
+        'Commands:',
+        helper.visibleCommands(cmd).map(c => helper.formatItem(helper.subcommandTerm(c), termWidth, helper.subcommandDescription(c), helper))
+      ),
+      ...section(
+        'Options:',
+        helper.visibleOptions(cmd).map(o => helper.formatItem(helper.optionTerm(o), termWidth, helper.optionDescription(o), helper))
+      )
+    );
+
+    return out.join('\n') + '\n';
+  },
+};
 
 const TREE_NODE = '│  ';
 const TREE_END_NODE = '└─ ';

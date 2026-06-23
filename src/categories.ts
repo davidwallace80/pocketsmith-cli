@@ -7,6 +7,7 @@ import * as helper from './helper';
 
 export function commands(getPsapi: () => PocketsmithAPI) {
   const cmd = new commander.Command('categories').alias('c').description('category related commands');
+  cmd.configureHelp(helper.helpConfig);
   cmd
     .command('list')
     .alias('l')
@@ -32,6 +33,7 @@ export function commands(getPsapi: () => PocketsmithAPI) {
     });
 
   const rules = new commander.Command('rules').alias('r').description('category rules related commands');
+  rules.configureHelp(helper.helpConfig);
 
   rules
     .command('list')

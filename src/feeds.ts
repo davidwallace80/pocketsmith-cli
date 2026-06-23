@@ -4,7 +4,8 @@ import {PocketsmithAPI} from './psapi';
 import * as helper from './helper';
 
 export function commands(getPsapi: () => PocketsmithAPI) {
-  const cmd = new commander.Command('feeds').alias('f').description('category related commands');
+  const cmd = new commander.Command('feeds').alias('f').description('feeds related commands');
+  cmd.configureHelp(helper.helpConfig);
   cmd
     .command('list')
     .alias('l')

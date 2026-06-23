@@ -3,6 +3,7 @@ require('dotenv').config();
 import {Logger} from 'tslog';
 import * as commander from 'commander';
 import {PocketsmithAPI} from './psapi';
+import * as helper from './helper';
 import * as transactions from './transactions';
 import * as categories from './categories';
 import * as feeds from './feeds';
@@ -10,7 +11,8 @@ import * as feeds from './feeds';
 export const log = new Logger({minLevel: parseInt(process.env.LOG_LEVEL || '3'), hideLogPositionForProduction: true});
 
 async function main() {
-  const program = new commander.Command();
+  const program = new commander.Command('pocketsmith');
+  program.configureHelp(helper.helpConfig);
   program.version('0.0.1');
   program.addOption(new commander.Option('-o, --output <format>', 'output format.').choices(['yaml', 'json', 'excel', 'table']).default('table'));
   program.option('--tr, --truncate-length <number>', `truncates strings to desired length, only applies to table output`, '100');

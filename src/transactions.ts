@@ -6,6 +6,7 @@ import * as helper from './helper';
 
 export function commands(getPsapi: () => PocketsmithAPI) {
   const cmd = new commander.Command('transactions').alias('t').description('transaction related commands');
+  cmd.configureHelp(helper.helpConfig);
   cmd
     .command('list [search]')
     .alias('l')
@@ -308,9 +309,9 @@ export function commands(getPsapi: () => PocketsmithAPI) {
     });
 
   cmd
-    .command('set-category <transactionId>')
-    .alias('sc')
-    .description('assign an existing category to a transaction (PUT /transactions/:id)')
+    .command('categorise <transactionId>')
+    .alias('c')
+    .description('assign an existing category to a transaction')
     .option('--name <title>', 'category title (exact match, case-insensitive)')
     .option('--id <categoryId>', 'category id')
     .action(async function (transactionId: string) {
@@ -358,6 +359,54 @@ export function commands(getPsapi: () => PocketsmithAPI) {
 
       const response = await psapi.updateTransaction(tid, {category_id: categoryId});
       const columns = ['id', 'status', 'date', 'original_payee', 'amount', 'category.title', 'category.id', 'labels', 'transaction_account.name'];
+      const opts = this.optsWithGlobals();
+      helper.formatOutput([response.data], opts.output, true, columns, opts.truncateLength);
+    });
+
+  cmd
+    .command('label <transactionId> [labels...]')
+    .alias('la')
+    .description('append labels to a transaction; use --replace, --remove, or --clear to change behaviour')
+    .option('--replace', 'replace all existing labels with the provided ones')
+    .option('--remove', 'remove the provided labels from existing ones')
+    .option('--clear', 'remove all labels')
+    .action(async function (transactionId: string, labels: string[]) {
+      log.debug(`cli command options:\n${JSON.stringify(this.opts(), null, 4)}`);
+
+      const tid = Number.parseInt(String(transactionId), 10);
+      if (!Number.isFinite(tid)) {
+        throw new Error(`invalid transaction id: ${transactionId}`);
+      }
+
+      const {replace, remove, clear} = this.opts();
+
+      if ([replace, remove, clear].filter(Boolean).length > 1) {
+        throw new Error('use only one of --replace, --remove, or --clear');
+      }
+      if ((remove || clear) && labels.length === 0 && !clear) {
+        throw new Error('--remove requires at least one label');
+      }
+
+      const psapi = getPsapi();
+      let newLabels: string[];
+
+      if (replace) {
+        newLabels = labels;
+      } else if (clear) {
+        newLabels = [];
+      } else {
+        const current = await psapi.getTransaction(tid);
+        const existing: string[] = current.data.labels ?? [];
+        if (remove) {
+          newLabels = existing.filter(l => !labels.includes(l));
+        } else {
+          const toAdd = labels.filter(l => !existing.includes(l));
+          newLabels = [...existing, ...toAdd];
+        }
+      }
+
+      const response = await psapi.updateTransaction(tid, {labels: newLabels});
+      const columns = ['id', 'status', 'date', 'original_payee', 'amount', 'category.title', 'labels', 'transaction_account.name'];
       const opts = this.optsWithGlobals();
       helper.formatOutput([response.data], opts.output, true, columns, opts.truncateLength);
     });
