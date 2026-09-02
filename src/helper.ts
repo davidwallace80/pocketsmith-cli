@@ -570,6 +570,38 @@ export function flattenTreeToExportRows(nodes: Node[], categoryStats: Record<str
   return rows;
 }
 
+/** Resolves a category id from a flattened category list, given either an id or an exact (case-insensitive) title. Throws if the category can't be found unambiguously. */
+export function resolveCategoryId(flat: Array<{id: string; title: string}>, opts: {id?: string; name?: string}): string {
+  const {id: idOpt, name: nameOpt} = opts;
+
+  if (nameOpt && idOpt) {
+    throw new Error('use only one of --name or --id');
+  }
+  if (!nameOpt && !idOpt) {
+    throw new Error('specify --name <title> or --id <categoryId>');
+  }
+
+  if (idOpt !== undefined) {
+    const idStr = String(idOpt).trim();
+    const found = flat.find(c => c.id === idStr);
+    if (!found) {
+      throw new Error(`no category with id ${idStr}; category must already exist`);
+    }
+    return found.id;
+  }
+
+  const needle = nameOpt!.trim().toLowerCase();
+  const matches = flat.filter(c => c.title.toLowerCase() === needle);
+  if (matches.length === 0) {
+    throw new Error(`no category titled "${nameOpt}"; category must already exist`);
+  }
+  if (matches.length > 1) {
+    const ids = matches.map(m => m.id).join(', ');
+    throw new Error(`ambiguous category title "${nameOpt}" (${matches.length} matches, ids: ${ids}); use --id`);
+  }
+  return matches[0].id;
+}
+
 /** Flatten category tree from the API into id + title rows (for lookups). */
 export function flattenCategoryRecords(categories: unknown[]): Array<{id: string; title: string}> {
   const result: Array<{id: string; title: string}> = [];

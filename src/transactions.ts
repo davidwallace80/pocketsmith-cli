@@ -1,8 +1,9 @@
 import * as _ from 'lodash';
 import * as commander from 'commander';
 import {log} from './index';
-import {PocketsmithAPI} from './psapi';
+import {CategoryApply, PocketsmithAPI} from './psapi';
 import * as helper from './helper';
+import {createCategoryRule} from './categories';
 
 export function commands(getPsapi: () => PocketsmithAPI) {
   const cmd = new commander.Command('transactions').alias('t').description('transaction related commands');
@@ -314,17 +315,20 @@ export function commands(getPsapi: () => PocketsmithAPI) {
     .description('assign an existing category to a transaction')
     .option('--name <title>', 'category title (exact match, case-insensitive)')
     .option('--id <categoryId>', 'category id')
+    .option('--add-rule', 'also create a category rule so future transactions with a matching payee are categorised automatically')
+    .option('--rule-match <pattern>', "payee pattern for the new rule (defaults to the transaction's payee); requires --add-rule")
+    .addOption(new commander.Option('--apply <uncategorised|all|none>', 'which existing transactions the new rule should apply to').choices(['uncategorised', 'all', 'none']).default('none'))
     .action(async function (transactionId: string) {
       log.debug(`cli command options:\n${JSON.stringify(this.opts(), null, 4)}`);
 
       const nameOpt = this.opts().name as string | undefined;
       const idOpt = this.opts().id as string | undefined;
+      const addRule = this.opts().addRule as boolean | undefined;
+      const ruleMatchOpt = this.opts().ruleMatch as string | undefined;
+      const applyOpt = this.opts().apply as CategoryApply;
 
-      if (nameOpt && idOpt) {
-        throw new Error('use only one of --name or --id');
-      }
-      if (!nameOpt && !idOpt) {
-        throw new Error('specify --name <title> or --id <categoryId>');
+      if (ruleMatchOpt && !addRule) {
+        throw new Error('--rule-match requires --add-rule');
       }
 
       const tid = Number.parseInt(String(transactionId), 10);
@@ -335,32 +339,20 @@ export function commands(getPsapi: () => PocketsmithAPI) {
       const psapi = getPsapi();
       const categoriesResponse = await psapi.getCategories();
       const flat = helper.flattenCategoryRecords(categoriesResponse.data);
-
-      let categoryId: number;
-      if (idOpt !== undefined) {
-        const idStr = String(idOpt).trim();
-        const found = flat.find(c => c.id === idStr);
-        if (!found) {
-          throw new Error(`no category with id ${idStr}; category must already exist`);
-        }
-        categoryId = Number.parseInt(found.id, 10);
-      } else {
-        const needle = nameOpt!.trim().toLowerCase();
-        const matches = flat.filter(c => c.title.toLowerCase() === needle);
-        if (matches.length === 0) {
-          throw new Error(`no category titled "${nameOpt}"; category must already exist`);
-        }
-        if (matches.length > 1) {
-          const ids = matches.map(m => m.id).join(', ');
-          throw new Error(`ambiguous category title "${nameOpt}" (${matches.length} matches, ids: ${ids}); use --id`);
-        }
-        categoryId = Number.parseInt(matches[0].id, 10);
-      }
+      const categoryId = Number.parseInt(helper.resolveCategoryId(flat, {id: idOpt, name: nameOpt}), 10);
 
       const response = await psapi.updateTransaction(tid, {category_id: categoryId});
       const columns = ['id', 'status', 'date', 'original_payee', 'amount', 'category.title', 'category.id', 'labels', 'transaction_account.name'];
       const opts = this.optsWithGlobals();
       helper.formatOutput([response.data], opts.output, true, columns, opts.truncateLength);
+
+      if (addRule) {
+        const ruleMatch = ruleMatchOpt ?? (response.data.payee as string);
+        log.info(`creating category rule: "${ruleMatch}" -> category ${categoryId}`);
+        const ruleResponse = await createCategoryRule(psapi, {id: String(categoryId)}, ruleMatch, applyOpt);
+        const ruleColumns = ['id', 'category.title', 'payee_matches', 'created_at', 'updated_at'];
+        helper.formatOutput([ruleResponse.data], opts.output, true, ruleColumns, opts.truncateLength);
+      }
     });
 
   cmd

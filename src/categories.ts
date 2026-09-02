@@ -5,6 +5,14 @@ import {CategoryApply, PocketsmithAPI} from './psapi';
 import {checkbox, confirm, editor, expand, search} from '@inquirer/prompts';
 import * as helper from './helper';
 
+/** Resolves the target category and creates a category rule matching the given payee pattern. Shared between `categories rules create` and `transactions categorise --add-rule`. */
+export async function createCategoryRule(psapi: PocketsmithAPI, category: {id?: string; name?: string}, pattern: string, apply: CategoryApply) {
+  const categoriesResponse = await psapi.getCategories();
+  const flat = helper.flattenCategoryRecords(categoriesResponse.data);
+  const categoryId = helper.resolveCategoryId(flat, category);
+  return psapi.newCategoryRule(categoryId, pattern, apply);
+}
+
 export function commands(getPsapi: () => PocketsmithAPI) {
   const cmd = new commander.Command('categories').alias('c').description('category related commands');
   cmd.configureHelp(helper.helpConfig);
@@ -45,6 +53,21 @@ export function commands(getPsapi: () => PocketsmithAPI) {
       const response = await psapi.getCategoryRules();
       const columns = ['id', 'category.title', 'payee_matches'];
       helper.formatOutput(response.data, this.optsWithGlobals().output, true, columns, this.optsWithGlobals().truncateLength);
+    });
+
+  rules
+    .command('create <pattern>')
+    .alias('c')
+    .description('create a category rule matching a payee pattern')
+    .option('--name <title>', 'category title (exact match, case-insensitive)')
+    .option('--id <categoryId>', 'category id')
+    .addOption(new commander.Option('--apply <uncategorised|all|none>', 'which existing transactions this rule should apply to').choices(['uncategorised', 'all', 'none']).default('none'))
+    .action(async function (pattern: string) {
+      log.debug(`cli command options:\n${JSON.stringify(this.opts(), null, 4)}`);
+      const psapi = getPsapi();
+      const response = await createCategoryRule(psapi, {id: this.opts().id, name: this.opts().name}, pattern, this.opts().apply);
+      const columns = ['id', 'category.title', 'payee_matches', 'created_at', 'updated_at'];
+      helper.formatOutput([response.data], this.optsWithGlobals().output, true, columns, this.optsWithGlobals().truncateLength);
     });
 
   rules
